@@ -210,12 +210,17 @@ export function validateStatusUpdate(body) {
     validateEnumField(body.status, ISSUE_STATUSES, 'status', errors);
   }
 
+  let actor = 'System';
+  if (body.actor !== undefined && body.actor !== null && body.actor !== '') {
+    actor = validateStringField(body.actor, 'actor', { min: 1, max: 80 }, errors);
+  }
+
   if (errors.length > 0) {
     throw new AppError('Validation failed', 400, errors);
   }
 
   return {
     status: body.status,
-    actor: typeof body.actor === 'string' && body.actor.trim() ? body.actor.trim() : 'System',
+    actor: actor || 'System',
   };
 }

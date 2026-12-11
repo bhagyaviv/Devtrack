@@ -348,7 +348,7 @@ export async function updateIssue(req, res, next) {
 export async function updateIssueStatus(req, res, next) {
   try {
     const issue = await findIssueOrFail(req.params.id);
-    const { status, actor } = validateStatusUpdate(req.body);
+    const { status } = validateStatusUpdate(req.body);
 
     const previousStatus = issue.status;
     if (previousStatus !== status) {
@@ -362,7 +362,7 @@ export async function updateIssueStatus(req, res, next) {
         field: 'status',
         oldValue: previousStatus,
         newValue: status,
-        actor,
+        actor: 'System',
         description: `Status changed from ${previousStatus} to ${status}`,
       });
     }

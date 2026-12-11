@@ -47,8 +47,18 @@ Executed with `npm test` (`vitest run`) using an isolated `mongodb-memory-server
 | 18 | `POST /api/issues` — invalid category | Rejects category outside the allowed enum | Returned `400` with a category error | **Pass** |
 | 19 | `POST /api/issues` — omitted optional values | Applies defaults for category, priority, status, and assignee | Returned `201` with `Bug`, `Medium`, `Open`, and `Unassigned` | **Pass** |
 | 20 | Model validation — issue ID and counter sequence | Rejects malformed issue IDs, null/negative/fractional counter values; normalizes lowercase valid IDs | Invalid values failed validation; `dev-101` normalized to `DEV-101` | **Pass** |
+| 21 | `GET /api/issues` — invalid status, priority, and category filters (3 cases) | Rejects unsupported enum values with the standard `400` JSON error envelope | All 3 returned `400`, `success: false`, and the corresponding field error | **Pass** |
+| 22 | `GET /api/issues` — unsupported sort, repeated parameter, and non-scalar parameter | Rejects unsupported/repeated/non-scalar values rather than silently ignoring them | All invalid requests returned `400` with `Invalid query parameters` | **Pass** |
+| 23 | `GET /api/issues` — empty optional filters | Treats empty React filter values as omitted | Returned `200` with all matching issues | **Pass** |
+| 24 | `GET /api/issues` — page validation (6 cases) | Rejects zero, negative, decimal, partial, unsafe, and empty values | All six returned `400` with a page error | **Pass** |
+| 25 | `GET /api/issues` — limit validation (6 cases) | Rejects zero, negative, decimal, partial, unsafe, and empty values | All six returned `400` with a limit error | **Pass** |
+| 26 | `GET /api/issues` — offset ceiling, defaults, and limit cap | Rejects offsets over 100,000; preserves page/limit defaults and maximum limit | Offset 100,100 returned `400`; defaults were page 1/limit 50; limit 500 was capped at 100 | **Pass** |
+| 27 | `GET /api/issues` — deterministic page ordering | Uses `_id` to break date and priority ties across pages | Newest, oldest, and priority sorts returned stable, non-overlapping expected order | **Pass** |
+| 28 | `DELETE /api/issues/:id` — concurrent deletion | Losing delete request returns `404`, winner returns `200`, activity cleanup remains intact | Parallel requests returned one `200` and one `404`; issue and activities were removed | **Pass** |
+| 29 | `GET /api/dashboard/stats` — total with legacy status | Counts all stored issue documents while keeping known status breakdown | Total included an `Archived` legacy record (4 issues); known status counts stayed unchanged | **Pass** |
+| 30 | Unknown route — query-string safety | Does not include query values in the 404 response | Returned `404`; sensitive-looking query value was absent from the message | **Pass** |
 
-**Latest Run Summary (`npm test`):** `1` test file passed, `31` tests passed (`0` failed, `0` skipped) in `8.33s`.
+**Latest Run Summary (`npm test`):** `1` test file passed, `52` tests passed (`0` failed, `0` skipped) in `6.60s`.
 
 ---
 
@@ -57,7 +67,7 @@ Executed with `npm test` (`vitest run`) using an isolated `mongodb-memory-server
 | Check | Command | Expected Result | Actual Observed Result | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | Server & Client ESLint | `npm run lint` | Lint completes successfully | Server and client ESLint commands completed successfully (exit code 0) | **Pass** |
-| Frontend Production Build | `npm run build` | `vite build` succeeds and emits `client/dist/` | Built `2087` modules into `dist/index.html`, `dist/assets/index-BuD23p3l.css`, `dist/assets/index-_HnEAFFB.js` | **Pass** |
+| Frontend Production Build | `npm run build` | `vite build` succeeds and emits `client/dist/` | Built `2089` modules into `dist/index.html`, `dist/assets/index-EIs0oL3J.css`, `dist/assets/index-BX_CSdfo.js`; Vite reported a chunk larger than 500 kB | **Pass** |
 
 ---
 

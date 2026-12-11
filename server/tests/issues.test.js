@@ -442,7 +442,7 @@ describe('DevTrack REST API', () => {
 
       const patchRes = await request(app)
         .patch(`/api/issues/${_id}/status`)
-        .send({ status: 'Resolved' });
+        .send({ status: 'Resolved', actor: 'Forged Administrator' });
 
       expect(patchRes.status).toBe(200);
       expect(patchRes.body.data.status).toBe('Resolved');
@@ -453,6 +453,30 @@ describe('DevTrack REST API', () => {
       expect(statusEvent).toBeDefined();
       expect(statusEvent.oldValue).toBe('Open');
       expect(statusEvent.newValue).toBe('Resolved');
+      expect(statusEvent.actor).toBe('System');
+    });
+
+    it('rejects invalid or oversized actor input before changing status', async () => {
+      const created = await request(app).post('/api/issues').send(validIssuePayload);
+      const { _id } = created.body.data;
+
+      const tooLong = await request(app)
+        .patch(`/api/issues/${_id}/status`)
+        .send({ status: 'Resolved', actor: 'a'.repeat(81) });
+      const nonString = await request(app)
+        .patch(`/api/issues/${_id}/status`)
+        .send({ status: 'Resolved', actor: { name: 'Forged Admin' } });
+
+      for (const response of [tooLong, nonString]) {
+        expect(response.status).toBe(400);
+        expect(response.body.success).toBe(false);
+        expect(response.body.errors.map((error) => error.field)).toContain('actor');
+      }
+
+      const issue = await Issue.findById(_id);
+      expect(issue.status).toBe('Open');
+      const activities = await Activity.find({ issue: _id });
+      expect(activities).toHaveLength(1);
     });
   });
 
