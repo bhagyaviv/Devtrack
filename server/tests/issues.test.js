@@ -260,6 +260,118 @@ describe('DevTrack REST API', () => {
       const priorities = res.body.data.map((item) => item.priority);
       expect(priorities).toEqual(['Critical', 'High', 'Low']);
     });
+
+    it.each([
+      ['status', 'Closed'],
+      ['priority', 'Urgent'],
+      ['category', 'Incident'],
+    ])('rejects invalid %s filters with a consistent 400 response', async (field, value) => {
+      const res = await request(app).get(`/api/issues?${field}=${encodeURIComponent(value)}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+      expect(res.body.errors.map((error) => error.field)).toContain(field);
+    });
+
+    it('rejects unsupported sort values and repeated or non-scalar parameters', async () => {
+      const unsupportedSort = await request(app).get('/api/issues?sort=random');
+      const repeated = await request(app).get('/api/issues?search=one&search=two');
+      const nonScalar = await request(app).get('/api/issues?page%5Bvalue%5D=1');
+
+      for (const response of [unsupportedSort, repeated, nonScalar]) {
+        expect(response.status).toBe(400);
+        expect(response.body.success).toBe(false);
+        expect(response.body.message).toBe('Invalid query parameters');
+      }
+      expect(unsupportedSort.body.errors.map((error) => error.field)).toContain('sort');
+      expect(repeated.body.errors.map((error) => error.field)).toContain('search');
+      expect(nonScalar.body.errors.map((error) => error.field)).toContain('page');
+    });
+
+    it('preserves empty optional filters used by the React frontend', async () => {
+      const res = await request(app).get('/api/issues?search=&status=&priority=&category=');
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data).toHaveLength(3);
+    });
+
+    it.each([
+      '0',
+      '-1',
+      '1.5',
+      '2abc',
+      '9007199254740992',
+      '',
+    ])('rejects malformed or unsafe page values: %s', async (page) => {
+      const res = await request(app).get(`/api/issues?page=${page}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+      expect(res.body.errors.map((error) => error.field)).toContain('page');
+    });
+
+    it.each(['0', '-1', '1.2', '2abc', '9007199254740992', ''])(
+      'rejects malformed or unsafe limit values: %s',
+      async (limit) => {
+        const res = await request(app).get(`/api/issues?limit=${limit}`);
+
+        expect(res.status).toBe(400);
+        expect(res.body.success).toBe(false);
+        expect(res.body.errors.map((error) => error.field)).toContain('limit');
+      }
+    );
+
+    it('rejects offsets beyond the configured maximum and preserves omitted defaults', async () => {
+      const tooFar = await request(app).get('/api/issues?page=1002&limit=100');
+      const defaults = await request(app).get('/api/issues');
+      const maxOffset = await request(app).get('/api/issues?page=1001&limit=100');
+      const cappedLimit = await request(app).get('/api/issues?limit=500');
+
+      expect(tooFar.status).toBe(400);
+      expect(tooFar.body.errors.map((error) => error.field)).toContain('page');
+      expect(defaults.status).toBe(200);
+      expect(defaults.body.pagination).toMatchObject({ page: 1, limit: 50 });
+      expect(maxOffset.status).toBe(200);
+      expect(maxOffset.body.pagination).toMatchObject({ page: 1001, limit: 100 });
+      expect(cappedLimit.status).toBe(200);
+      expect(cappedLimit.body.pagination.limit).toBe(100);
+    });
+
+    it('uses stable _id tie-breakers across pages for each supported sort', async () => {
+      const createdAt = new Date('2035-01-01T00:00:00.000Z');
+      const documents = Array.from({ length: 3 }, (_, index) => ({
+        _id: new mongoose.Types.ObjectId(),
+        issueId: `DEV-${9001 + index}`,
+        title: 'stable-pagination issue',
+        description: 'Issue inserted for deterministic pagination testing.',
+        category: 'Bug',
+        priority: 'High',
+        status: 'Open',
+        reporter: 'Test Reporter',
+        assignee: 'Unassigned',
+        createdAt,
+        updatedAt: createdAt,
+      }));
+      await Issue.collection.insertMany(documents);
+      const descendingIds = documents.map(({ _id }) => _id.toString()).reverse();
+      const ascendingIds = [...descendingIds].reverse();
+
+      for (const [sort, expectedIds] of [
+        ['newest', descendingIds],
+        ['oldest', ascendingIds],
+        ['priority', descendingIds],
+      ]) {
+        const pages = await Promise.all(
+          [1, 2, 3].map((page) =>
+            request(app).get(
+              `/api/issues?search=stable-pagination&sort=${sort}&page=${page}&limit=1`
+            )
+          )
+        );
+        expect(pages.map((response) => response.body.data[0]._id)).toEqual(expectedIds);
+      }
+    });
   });
 
   describe('GET /api/issues/:id', () => {
@@ -359,6 +471,20 @@ describe('DevTrack REST API', () => {
       const remainingActivities = await Activity.find({ issue: _id });
       expect(remainingActivities).toHaveLength(0);
     });
+
+    it('returns 404 for a concurrent request that loses the deletion race', async () => {
+      const created = await request(app).post('/api/issues').send(validIssuePayload);
+      const { _id } = created.body.data;
+
+      const responses = await Promise.all([
+        request(app).delete(`/api/issues/${_id}`),
+        request(app).delete(`/api/issues/${_id}`),
+      ]);
+
+      expect(responses.map((response) => response.status).sort()).toEqual([200, 404]);
+      expect(await Issue.exists({ _id })).toBeNull();
+      expect(await Activity.countDocuments({ issue: _id })).toBe(0);
+    });
   });
 
   describe('GET /api/dashboard/stats', () => {
@@ -376,19 +502,41 @@ describe('DevTrack REST API', () => {
         priority: 'Low',
         status: 'Resolved',
       });
+      await Issue.collection.insertOne({
+        _id: new mongoose.Types.ObjectId(),
+        issueId: 'DEV-9000',
+        title: 'Legacy issue',
+        description: 'A record with a status no longer used by the application.',
+        category: 'Bug',
+        priority: 'Medium',
+        status: 'Archived',
+        reporter: 'Legacy Reporter',
+        assignee: 'Unassigned',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
 
       const res = await request(app).get('/api/dashboard/stats');
       expect(res.status).toBe(200);
       expect(res.body.data.summary).toEqual({
-        totalIssues: 3,
+        totalIssues: 4,
         openIssues: 1,
         inProgressIssues: 1,
         resolvedIssues: 1,
         criticalIssues: 1,
       });
-      expect(res.body.data.recentIssues).toHaveLength(3);
+      expect(res.body.data.recentIssues).toHaveLength(4);
       expect(res.body.data.byStatus).toHaveLength(3);
       expect(res.body.data.byPriority).toHaveLength(4);
     });
+  });
+
+  it('does not echo query parameters in route not-found responses', async () => {
+    const res = await request(app).get('/api/no-such-route?token=do-not-echo');
+
+    expect(res.status).toBe(404);
+    expect(res.body.success).toBe(false);
+    expect(res.body.message).toContain('/api/no-such-route');
+    expect(res.body.message).not.toContain('do-not-echo');
   });
 });

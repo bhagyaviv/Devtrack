@@ -6,9 +6,10 @@ import Issue, { ISSUE_PRIORITIES, ISSUE_STATUSES } from '../models/Issue.js';
  */
 export async function getDashboardStats(_req, res, next) {
   try {
-    const [statusAgg, priorityAgg, recentIssues] = await Promise.all([
+    const [statusAgg, priorityAgg, totalIssues, recentIssues] = await Promise.all([
       Issue.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
       Issue.aggregate([{ $group: { _id: '$priority', count: { $sum: 1 } } }]),
+      Issue.countDocuments(),
       Issue.find().sort({ createdAt: -1 }).limit(5).lean(),
     ]);
 
@@ -18,7 +19,6 @@ export async function getDashboardStats(_req, res, next) {
     const openIssues = statusMap['Open'] || 0;
     const inProgressIssues = statusMap['In Progress'] || 0;
     const resolvedIssues = statusMap['Resolved'] || 0;
-    const totalIssues = openIssues + inProgressIssues + resolvedIssues;
     const criticalIssues = priorityMap['Critical'] || 0;
 
     const byStatus = ISSUE_STATUSES.map((status) => ({

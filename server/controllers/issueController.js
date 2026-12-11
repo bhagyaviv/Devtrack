@@ -1,5 +1,9 @@
 import mongoose from 'mongoose';
-import Issue from '../models/Issue.js';
+import Issue, {
+  ISSUE_CATEGORIES,
+  ISSUE_PRIORITIES,
+  ISSUE_STATUSES,
+} from '../models/Issue.js';
 import Activity from '../models/Activity.js';
 import { getNextIssueId } from '../models/Counter.js';
 import { AppError } from '../utils/AppError.js';
@@ -11,6 +15,46 @@ import {
 } from '../validators/issueValidator.js';
 
 const ISSUE_CODE_REGEX = /^DEV-\d+$/i;
+const MAX_SKIP = 100_000;
+const ISSUE_LIST_QUERY_FIELDS = new Set([
+  'search',
+  'status',
+  'priority',
+  'category',
+  'sort',
+  'page',
+  'limit',
+]);
+
+function validateIssueListQuery(query) {
+  const errors = [];
+  for (const [field, value] of Object.entries(query)) {
+    if (!ISSUE_LIST_QUERY_FIELDS.has(field)) {
+      errors.push({ field, message: `Unknown query parameter: ${field}` });
+    } else if (typeof value !== 'string') {
+      errors.push({ field, message: `${field} must be a single value` });
+    }
+  }
+  if (errors.length > 0) {
+    throw new AppError('Invalid query parameters', 400, errors);
+  }
+}
+
+function parsePositiveSafeInteger(value, field) {
+  if (!/^\d+$/.test(value)) {
+    throw new AppError('Invalid query parameters', 400, [
+      { field, message: `${field} must be a positive safe integer` },
+    ]);
+  }
+
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    throw new AppError('Invalid query parameters', 400, [
+      { field, message: `${field} must be a positive safe integer` },
+    ]);
+  }
+  return parsed;
+}
 
 /**
  * Resolves an issue by either MongoDB ObjectId or human-readable issueId (e.g. DEV-101).
@@ -40,6 +84,7 @@ async function findIssueOrFail(id) {
  */
 export async function getIssues(req, res, next) {
   try {
+    validateIssueListQuery(req.query);
     const {
       search = '',
       status = '',
@@ -52,6 +97,27 @@ export async function getIssues(req, res, next) {
 
     const filter = {};
 
+    if (status && status !== 'All' && !ISSUE_STATUSES.includes(status)) {
+      throw new AppError('Invalid query parameters', 400, [
+        { field: 'status', message: `status must be one of: ${ISSUE_STATUSES.join(', ')}` },
+      ]);
+    }
+    if (priority && priority !== 'All' && !ISSUE_PRIORITIES.includes(priority)) {
+      throw new AppError('Invalid query parameters', 400, [
+        {
+          field: 'priority',
+          message: `priority must be one of: ${ISSUE_PRIORITIES.join(', ')}`,
+        },
+      ]);
+    }
+    if (category && category !== 'All' && !ISSUE_CATEGORIES.includes(category)) {
+      throw new AppError('Invalid query parameters', 400, [
+        {
+          field: 'category',
+          message: `category must be one of: ${ISSUE_CATEGORIES.join(', ')}`,
+        },
+      ]);
+    }
     if (status && status !== 'All') {
       filter.status = status;
     }
@@ -74,9 +140,21 @@ export async function getIssues(req, res, next) {
       ];
     }
 
-    const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 50));
+    if (!['newest', 'oldest', 'priority'].includes(sort)) {
+      throw new AppError('Invalid query parameters', 400, [
+        { field: 'sort', message: 'sort must be one of: newest, oldest, priority' },
+      ]);
+    }
+
+    const pageNum = page === undefined ? 1 : parsePositiveSafeInteger(page, 'page');
+    const requestedLimit = limit === undefined ? 50 : parsePositiveSafeInteger(limit, 'limit');
+    const limitNum = Math.min(100, requestedLimit);
     const skip = (pageNum - 1) * limitNum;
+    if (!Number.isSafeInteger(skip) || skip > MAX_SKIP) {
+      throw new AppError('Invalid query parameters', 400, [
+        { field: 'page', message: `page and limit cannot exceed an offset of ${MAX_SKIP}` },
+      ]);
+    }
 
     let issues;
     let total;
@@ -99,7 +177,7 @@ export async function getIssues(req, res, next) {
             },
           },
         },
-        { $sort: { priorityRank: -1, createdAt: -1 } },
+        { $sort: { priorityRank: -1, createdAt: -1, _id: -1 } },
         {
           $facet: {
             metadata: [{ $count: 'total' }],
@@ -111,7 +189,8 @@ export async function getIssues(req, res, next) {
       issues = result?.data || [];
       total = result?.metadata?.[0]?.total || 0;
     } else {
-      const sortOption = sort === 'oldest' ? { createdAt: 1 } : { createdAt: -1 };
+      const sortOption =
+        sort === 'oldest' ? { createdAt: 1, _id: 1 } : { createdAt: -1, _id: -1 };
       [issues, total] = await Promise.all([
         Issue.find(filter).sort(sortOption).skip(skip).limit(limitNum).lean(),
         Issue.countDocuments(filter),
@@ -305,10 +384,11 @@ export async function deleteIssue(req, res, next) {
   try {
     const issue = await findIssueOrFail(req.params.id);
 
-    await Promise.all([
-      Activity.deleteMany({ issue: issue._id }),
-      Issue.deleteOne({ _id: issue._id }),
-    ]);
+    const deletion = await Issue.deleteOne({ _id: issue._id });
+    if (deletion.deletedCount === 0) {
+      throw new AppError('Issue not found', 404);
+    }
+    await Activity.deleteMany({ issue: issue._id });
 
     res.status(200).json({
       success: true,
