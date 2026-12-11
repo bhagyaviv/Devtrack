@@ -2,7 +2,7 @@
 
 DevTrack is a full-stack MERN (MongoDB, Express.js, React, Node.js) bug and issue tracking platform built for engineering teams to report, prioritize, assign, and monitor software issues throughout their lifecycle.
 
-> **Scope Notice:** Authentication is outside the initial scope. DevTrack is a single-workspace demonstration application and is not intended for unrestricted public production use without adding authentication and role-based access control.
+> **Scope Notice:** Authentication and RBAC are outside the initial scope. DevTrack is a single-workspace demonstration application and is not intended for unrestricted public production use. CORS restricts browser origins; it is not authentication or API access control.
 
 ---
 
@@ -27,6 +27,7 @@ Software development teams often struggle to organize, prioritize, and track bug
   - Debounced search across issue ID, title, description, reporter, and assignee.
   - Filter by status, priority, and category.
   - Sort by newest, oldest, or priority severity (`Critical > High > Medium > Low`).
+  - Validated query filters and safe pagination with deterministic ordering.
   - Clear all filters and meaningful empty states.
 - **Persistent Activity History**
   - Automatically logs issue creation, status changes, priority changes, and assignee updates in MongoDB.
@@ -194,7 +195,7 @@ npm run build
 
 ## Testing & Linting
 
-Run automated backend tests (Vitest + Supertest + isolated in-memory MongoDB):
+Run automated backend tests (Vitest + Supertest + isolated in-memory MongoDB; **53 tests currently pass**):
 ```bash
 npm test
 ```
@@ -203,6 +204,8 @@ Run ESLint across both server and client:
 ```bash
 npm run lint
 ```
+
+Latest recorded verification: all **53 automated tests passed**, lint completed successfully for server and client, and the production frontend build succeeded. Vite reports a minified bundle chunk above 500 kB; see the detailed results in the testing report.
 
 See [docs/TESTING.md](docs/TESTING.md) for detailed test cases, commands, and observed results.
 
@@ -229,19 +232,22 @@ See [docs/TESTING.md](docs/TESTING.md) for detailed test cases, commands, and ob
 
 ## AI Development Experience & Code0 Usage
 
-Planned Code0 VS Code extension review activities are documented in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md). All Code0 activities remain marked as pending until executed directly by the developer in VS Code.
+Code0 VS Code extension assessment activities and their outcomes are documented in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md). Activities 1–3 are completed; the remaining planned activities are pending.
 
 ---
 
 ## Known Limitations
 
-- Single-workspace demonstration without user authentication or role-based permissions.
-- Activity actor defaults to `System` or the reporter name because there is no logged-in user session.
+- Authentication and RBAC are not implemented; activity history records `System` rather than a verified user identity.
+- Issue and activity persistence is non-atomic; a failed activity write can leave issue data and its history inconsistent.
 - Live runtime persistence requires configuring a valid `MONGODB_URI` in `server/.env`.
+- Reverse-proxy trusted-proxy settings are deployment-specific and must be configured deliberately in production.
+- The production build succeeds with a Vite warning for a minified bundle chunk above 500 kB.
 
 ## Future Enhancements
 
-- JWT / OAuth authentication and multi-workspace support.
+- Authentication, RBAC, verified user identity, and multi-workspace support.
+- Deployment-specific trusted reverse-proxy configuration.
 - Comments and file attachments on issues.
 - Real-time updates via WebSockets or Server-Sent Events.
 - CSV export and saved filter presets.

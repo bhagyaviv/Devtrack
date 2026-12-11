@@ -25,6 +25,8 @@ npm run build
 
 Executed with `npm test` (`vitest run`) using an isolated `mongodb-memory-server` database instance.
 
+The table groups related scenarios; parameterized cases within a row can account for multiple individual Vitest tests. The runner summary is the authoritative total.
+
 | # | Test Case | Expected Result | Actual Observed Result | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | `GET /api/health` | Returns `200`, `status: "ok"`, `database: "connected"` | Returned `200` with `database: "connected"` | **Pass** |
@@ -47,8 +49,15 @@ Executed with `npm test` (`vitest run`) using an isolated `mongodb-memory-server
 | 18 | `POST /api/issues` — invalid category | Rejects category outside the allowed enum | Returned `400` with a category error | **Pass** |
 | 19 | `POST /api/issues` — omitted optional values | Applies defaults for category, priority, status, and assignee | Returned `201` with `Bug`, `Medium`, `Open`, and `Unassigned` | **Pass** |
 | 20 | Model validation — issue ID and counter sequence | Rejects malformed issue IDs, null/negative/fractional counter values; normalizes lowercase valid IDs | Invalid values failed validation; `dev-101` normalized to `DEV-101` | **Pass** |
+| 21 | `GET /api/issues` — strict query validation | Rejects invalid filters, unsupported sorts, repeated, non-scalar, and unknown parameters; accepts empty optional filters | Invalid requests returned `400`; empty frontend filters returned the expected successful result | **Pass** |
+| 22 | `GET /api/issues` — pagination validation | Rejects malformed, zero, negative, decimal, partial, unsafe, and excessive-offset values; keeps defaults and limit cap | Invalid inputs returned `400`; omitted defaults were page 1/limit 50; limit remained capped at 100 | **Pass** |
+| 23 | `GET /api/issues` — deterministic pagination | Uses `_id` tie-breakers for date and priority sorting | Equal-key records appeared in stable order across pages for all supported sorts | **Pass** |
+| 24 | `DELETE /api/issues/:id` — concurrent deletion | Returns `404` to the request that finds the issue already deleted and cleans up activity | Parallel delete requests returned one `200` and one `404`; issue and activity records were absent | **Pass** |
+| 25 | `GET /api/dashboard/stats` — all-document total | Counts issues with legacy statuses in `totalIssues` while preserving known status breakdown | Total included the `Archived` document; known status counts remained unchanged | **Pass** |
+| 26 | Unknown route — safe 404 | Excludes query values from route-not-found message | Returned `404`; supplied query value was not echoed | **Pass** |
+| 27 | `PATCH /api/issues/:id/status` — actor attribution and validation | Does not persist caller-supplied identity; rejects invalid or oversized actor input | Forged actor was stored as `System`; object and >80-character actor inputs returned `400` | **Pass** |
 
-**Latest Run Summary (`npm test`):** `1` test file passed, `31` tests passed (`0` failed, `0` skipped) in `8.33s`.
+**Latest Run Summary (`npm test`):** `1` test file passed, `53` tests passed (`0` failed, `0` skipped) in `6.67s`. This includes the 15-test baseline, 16 Activity 1 additions, 21 Activity 2 additions, and 1 Activity 3 addition.
 
 ---
 
@@ -57,13 +66,13 @@ Executed with `npm test` (`vitest run`) using an isolated `mongodb-memory-server
 | Check | Command | Expected Result | Actual Observed Result | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | Server & Client ESLint | `npm run lint` | Lint completes successfully | Server and client ESLint commands completed successfully (exit code 0) | **Pass** |
-| Frontend Production Build | `npm run build` | `vite build` succeeds and emits `client/dist/` | Built `2087` modules into `dist/index.html`, `dist/assets/index-BuD23p3l.css`, `dist/assets/index-_HnEAFFB.js` | **Pass** |
+| Frontend Production Build | `npm run build` | `vite build` succeeds and emits `client/dist/` | Built `2089` modules into `dist/index.html`, `dist/assets/index-EIs0oL3J.css`, `dist/assets/index-BX_CSdfo.js`; Vite warned that a minified chunk exceeds 500 kB | **Pass** |
 
 ---
 
 ## 4. End-to-End Verification (Live MongoDB Atlas + Playwright Browser)
 
-Executed against the running Express + Vite stack connected to MongoDB Atlas (`14` seeded issues).
+The following is a pre-existing verification record. It was not rerun as part of the three Code0 assessment activities documented here, and is not presented as independent verification of those changes.
 
 | # | Workflow | Expected Result | Actual Observed Result | Status |
 | :--- | :--- | :--- | :--- | :--- |
@@ -79,6 +88,7 @@ Executed against the running Express + Vite stack connected to MongoDB Atlas (`1
 
 ## 5. Known Limitations
 
-- No user authentication or multi-tenant workspace isolation (single-workspace demonstration).
-- Activity actor defaults to `System` or the reporter name because there is no logged-in user session.
-- `recharts` bundle size triggers a Vite >500 kB chunk warning during `npm run build` (functional, can be code-split in a future enhancement).
+- Authentication and RBAC are outside the demonstration scope; this is a single-workspace app without verified user identities.
+- Activity attribution uses `System`, not a verified user identity. Issue and activity persistence is non-atomic, so a failed activity write can leave issue state and its history inconsistent.
+- Deployments behind a reverse proxy need deployment-specific trusted-proxy configuration, including for accurate rate limiting.
+- `recharts` contributes to a Vite minified chunk-size warning above 500 kB during `npm run build`; the production build still succeeds.
