@@ -61,10 +61,10 @@ The table groups related scenarios; parameterized cases within a row can account
 | 30 | Unknown route — query-string safety | Does not include query values in the 404 response | Returned `404`; sensitive-looking query value was absent from the message | **Pass** |
 | 31 | `PATCH /api/issues/:id/status` — actor attribution and validation | Does not persist caller-supplied identity; rejects invalid or oversized actor input | Forged actor was stored as `System`; object and >80-character actor inputs returned `400` | **Pass** |
 
-**Recorded Test Progression (`15 → 31 → 52 → 53`):**
-- **Main branch independent verification (52 tests):** `1` test file passed, `52` tests passed (`0` failed, `0` skipped) in `6.60s` (15 baseline + 16 Activity 1 + 21 Activity 2).
-- **Incoming Activity 3 verification (53 tests):** `1` test file passed, `53` tests passed (`0` failed, `0` skipped) in `6.67s` (adds 1 Activity 3 actor-attribution/validation test).
-- **Post-merge note:** The `52`-test and `53`-test results above were recorded on their respective pre-merge branches; the final merged repository state has not yet been independently re-verified.
+**Recorded Test Progression (`15 → 31 → 52 → 53`) & Post-Merge Verification (`61565e0`):**
+- **Progression:** `15` (initial baseline) → `31` (Activity 1: +16 schema/validation tests) → `52` (Activity 2: +21 API validation/error-handling tests) → `53` (Activity 3: +1 actor-attribution/validation test).
+- **Latest Verified Run on Merged `main` (`61565e0`, Antigravity-assisted):** `1` test file passed, `53` tests passed (`0` failed, `0` skipped) in `5.93s`.
+- **Provenance Note:** The `61565e0` test, lint, build, and Playwright E2E runs were executed during the Antigravity-assisted pre-submission audit. Independently executed developer commands on the live workspace include manual database seeding (`npm run seed` -> 14 sample issues) and the Code0 review activities recorded in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md).
 
 ---
 
@@ -72,24 +72,24 @@ The table groups related scenarios; parameterized cases within a row can account
 
 | Check | Command | Expected Result | Actual Observed Result | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| Server & Client ESLint | `npm run lint` | Lint completes successfully | Server and client ESLint commands completed successfully (exit code 0) | **Pass** |
-| Frontend Production Build | `npm run build` | `vite build` succeeds and emits `client/dist/` | Built `2089` modules into `dist/index.html`, `dist/assets/index-EIs0oL3J.css`, `dist/assets/index-BX_CSdfo.js`; Vite warned that a minified chunk exceeds 500 kB | **Pass** |
+| Server & Client ESLint | `npm run lint` | Lint completes with 0 errors and 0 warnings | `0` errors and `0` warnings across server and client (Antigravity-assisted on `61565e0`) | **Pass** |
+| Frontend Production Build | `npm run build` | `vite build` succeeds and emits `client/dist/` | Built `2089` modules into `dist/index.html`, `dist/assets/index-EIs0oL3J.css`, `dist/assets/index-BX_CSdfo.js` in `10.46s`; Vite warned that a minified chunk exceeds 500 kB (Antigravity-assisted on `61565e0`) | **Pass** |
 
 ---
 
 ## 4. End-to-End Verification (Live MongoDB Atlas + Playwright Browser)
 
-The following is a pre-existing verification record. It was not rerun as part of the three Code0 assessment activities documented here, and is not presented as independent verification of those changes.
+Executed on merged `main` (`61565e0`, Antigravity-assisted) against the running Express + Vite stack connected to MongoDB Atlas (`14` issues seeded independently by the developer via `npm run seed`), with `0` console errors, `0` page errors, `375px` mobile responsiveness verified, all 5 referenced screenshots confirmed in `docs/screenshots/`, all relative documentation links resolving, and no real credentials found in tracked files or Git history.
 
 | # | Workflow | Expected Result | Actual Observed Result | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | Live MongoDB Atlas health & seeding | `/api/health` returns `database: "connected"`; `npm run seed` populates 14 issues | `/api/health` returned `database: "connected"`; 14 sample issues seeded | **Pass** |
+| 1 | Live MongoDB Atlas health & seeding | `/api/health` returns `database: "connected"`; `npm run seed` populates 14 issues | `/api/health` returned `database: "connected"`; 14 sample issues seeded (developer-executed `npm run seed`) | **Pass** |
 | 2 | Dashboard overview & live stats | Summary cards, donut chart, bar chart, and recent issues reflect DB | Total Issues = 14 (Open: 6, In Progress: 3, Resolved: 5, Critical: 3); charts rendered cleanly | **Pass** |
 | 3 | Search, filters, sorting, and empty state | Search (`OAuth`), status/priority/category filters, priority sort, and empty state work | Filtered results updated dynamically; unmatched query showed empty state with `Clear all filters` | **Pass** |
 | 4 | Frontend form validation & issue creation | Empty submit shows field errors; valid submit creates issue in MongoDB Atlas | Validation errors displayed; valid submit created issue and redirected to detail view | **Pass** |
 | 5 | Edit, inline status, activity history & refresh persistence | Edits and status updates log activity and persist after page reload | Priority/assignee edits and `Open -> In Progress` status persisted across reload with full timeline | **Pass** |
 | 6 | Issue deletion with confirmation dialog | Modal confirms deletion and removes issue from list and DB | Confirmation dialog removed test issue; absent from `/issues` | **Pass** |
-| 7 | Dark mode persistence & mobile responsive layout | Dark mode persists across reload; 375px viewport renders without horizontal overflow | Dark mode persisted (`html.dark`); 375px mobile viewport had `0` horizontal overflow; `0` console/page errors | **Pass** |
+| 7 | Dark mode persistence & mobile responsive layout | Dark mode persists across reload; 375px viewport renders without horizontal overflow | Dark mode persisted (`html.dark`); 375px mobile viewport had `0` horizontal overflow; `0` console/page errors (verified across the 6 Playwright E2E checks) | **Pass** |
 
 ---
 

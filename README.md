@@ -205,9 +205,7 @@ Run ESLint across both server and client:
 npm run lint
 ```
 
-Latest recorded verification: all **53 automated tests passed**, lint completed successfully for server and client, and the production frontend build succeeded. Vite reports a minified bundle chunk above 500 kB; see the detailed results in the testing report.
-
-See [docs/TESTING.md](docs/TESTING.md) for detailed test cases, commands, and observed results.
+Latest recorded verification on merged `main` (`61565e0`, Antigravity-assisted audit): all **53 automated tests passed** in `5.93s`, ESLint completed with **0 errors and 0 warnings** across server and client, the production frontend build succeeded in `10.46s` (`2,089` modules; Vite reports a minified bundle chunk above 500 kB), and **6/6 Playwright live E2E workflows** passed (`0` console errors, `0` page errors, `375px` mobile responsiveness verified). See [docs/TESTING.md](docs/TESTING.md) for detailed test cases, provenance, and observed results.
 
 ---
 
