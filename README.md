@@ -2,7 +2,7 @@
 
 DevTrack is a full-stack MERN (MongoDB, Express.js, React, Node.js) bug and issue tracking platform built for engineering teams to report, prioritize, assign, and monitor software issues throughout their lifecycle.
 
-> **Scope Notice:** Authentication is outside the initial scope. DevTrack is a single-workspace demonstration application and is not intended for unrestricted public production use without adding authentication and role-based access control. CORS only controls which browser origins may read responses; it is not authentication or API access control.
+> **Scope Notice:** Authentication and RBAC are outside the initial scope. DevTrack is a single-workspace demonstration application and is not intended for unrestricted public production use without adding authentication and role-based access control. CORS only controls which browser origins may read responses; it is not authentication or API access control.
 
 ---
 
@@ -195,7 +195,7 @@ npm run build
 
 ## Testing & Linting
 
-Run automated backend tests (Vitest + Supertest + isolated in-memory MongoDB; 52 tests):
+Run automated backend tests (Vitest + Supertest + isolated in-memory MongoDB; progressed 15 → 31 → 52 → **53 tests**):
 ```bash
 npm test
 ```
@@ -204,6 +204,8 @@ Run ESLint across both server and client:
 ```bash
 npm run lint
 ```
+
+Latest recorded verification: all **53 automated tests passed**, lint completed successfully for server and client, and the production frontend build succeeded. Vite reports a minified bundle chunk above 500 kB; see the detailed results in the testing report.
 
 See [docs/TESTING.md](docs/TESTING.md) for detailed test cases, commands, and observed results.
 
@@ -230,21 +232,23 @@ See [docs/TESTING.md](docs/TESTING.md) for detailed test cases, commands, and ob
 
 ## AI Development Experience & Code0 Usage
 
-Code0 VS Code extension review activities and their outcomes are documented in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md). Activities 1 and 2 are completed; Activities 3–5 remain pending.
+Code0 VS Code extension assessment activities and their outcomes are documented in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md). Activities 1–3 are completed; the remaining planned reviews are pending.
 
 ---
 
 ## Known Limitations
 
-- Single-workspace demonstration without user authentication or role-based permissions.
-- Activity actor is recorded as `System` because there is no verified user identity.
+- Single-workspace demonstration without user authentication or role-based permissions (RBAC).
+- Activity actor is recorded as `System` rather than a verified user identity because authentication is outside the current scope.
+- Issue and activity persistence is non-atomic; a failed activity write can leave issue data and its history inconsistent.
 - Live runtime persistence requires configuring a valid `MONGODB_URI` in `server/.env`.
-- Reverse-proxy deployments require deliberate trusted-proxy configuration so rate limiting uses the correct client address.
+- Reverse-proxy deployments require deliberate, deployment-specific trusted-proxy configuration so rate limiting uses the correct client address.
+- The production build succeeds with a Vite warning for a minified bundle chunk above 500 kB.
 
 ## Future Enhancements
 
-- Authentication, RBAC, and verified user identity for trustworthy activity attribution and multi-workspace support.
-- Deliberate reverse-proxy trust configuration for production deployments.
+- Authentication, RBAC, verified user identity for trustworthy activity attribution, and multi-workspace support.
+- Deliberate, deployment-specific trusted reverse-proxy configuration for production deployments.
 - Comments and file attachments on issues.
 - Real-time updates via WebSockets or Server-Sent Events.
 - CSV export and saved filter presets.

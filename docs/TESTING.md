@@ -25,6 +25,8 @@ npm run build
 
 Executed with `npm test` (`vitest run`) using an isolated `mongodb-memory-server` database instance.
 
+The table groups related scenarios; parameterized cases within a row can account for multiple individual Vitest tests. The runner summary is the authoritative total.
+
 | # | Test Case | Expected Result | Actual Observed Result | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | `GET /api/health` | Returns `200`, `status: "ok"`, `database: "connected"` | Returned `200` with `database: "connected"` | **Pass** |
@@ -57,8 +59,12 @@ Executed with `npm test` (`vitest run`) using an isolated `mongodb-memory-server
 | 28 | `DELETE /api/issues/:id` — concurrent deletion | Losing delete request returns `404`, winner returns `200`, activity cleanup remains intact | Parallel requests returned one `200` and one `404`; issue and activities were removed | **Pass** |
 | 29 | `GET /api/dashboard/stats` — total with legacy status | Counts all stored issue documents while keeping known status breakdown | Total included an `Archived` legacy record (4 issues); known status counts stayed unchanged | **Pass** |
 | 30 | Unknown route — query-string safety | Does not include query values in the 404 response | Returned `404`; sensitive-looking query value was absent from the message | **Pass** |
+| 31 | `PATCH /api/issues/:id/status` — actor attribution and validation | Does not persist caller-supplied identity; rejects invalid or oversized actor input | Forged actor was stored as `System`; object and >80-character actor inputs returned `400` | **Pass** |
 
-**Latest Run Summary (`npm test`):** `1` test file passed, `52` tests passed (`0` failed, `0` skipped) in `6.60s`.
+**Recorded Test Progression (`15 → 31 → 52 → 53`):**
+- **Main branch independent verification (52 tests):** `1` test file passed, `52` tests passed (`0` failed, `0` skipped) in `6.60s` (15 baseline + 16 Activity 1 + 21 Activity 2).
+- **Incoming Activity 3 verification (53 tests):** `1` test file passed, `53` tests passed (`0` failed, `0` skipped) in `6.67s` (adds 1 Activity 3 actor-attribution/validation test).
+- **Post-merge note:** The `52`-test and `53`-test results above were recorded on their respective pre-merge branches; the final merged repository state has not yet been independently re-verified.
 
 ---
 
@@ -67,13 +73,13 @@ Executed with `npm test` (`vitest run`) using an isolated `mongodb-memory-server
 | Check | Command | Expected Result | Actual Observed Result | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | Server & Client ESLint | `npm run lint` | Lint completes successfully | Server and client ESLint commands completed successfully (exit code 0) | **Pass** |
-| Frontend Production Build | `npm run build` | `vite build` succeeds and emits `client/dist/` | Built `2089` modules into `dist/index.html`, `dist/assets/index-EIs0oL3J.css`, `dist/assets/index-BX_CSdfo.js`; Vite reported a chunk larger than 500 kB | **Pass** |
+| Frontend Production Build | `npm run build` | `vite build` succeeds and emits `client/dist/` | Built `2089` modules into `dist/index.html`, `dist/assets/index-EIs0oL3J.css`, `dist/assets/index-BX_CSdfo.js`; Vite warned that a minified chunk exceeds 500 kB | **Pass** |
 
 ---
 
 ## 4. End-to-End Verification (Live MongoDB Atlas + Playwright Browser)
 
-Executed against the running Express + Vite stack connected to MongoDB Atlas (`14` seeded issues).
+The following is a pre-existing verification record. It was not rerun as part of the three Code0 assessment activities documented here, and is not presented as independent verification of those changes.
 
 | # | Workflow | Expected Result | Actual Observed Result | Status |
 | :--- | :--- | :--- | :--- | :--- |
@@ -89,6 +95,7 @@ Executed against the running Express + Vite stack connected to MongoDB Atlas (`1
 
 ## 5. Known Limitations
 
-- No user authentication or multi-tenant workspace isolation (single-workspace demonstration).
-- Activity actor defaults to `System` or the reporter name because there is no logged-in user session.
-- `recharts` bundle size triggers a Vite >500 kB chunk warning during `npm run build` (functional, can be code-split in a future enhancement).
+- Authentication and RBAC are outside the demonstration scope; this is a single-workspace app without verified user identities.
+- Activity attribution uses `System`, not a verified user identity. Issue and activity persistence is non-atomic, so a failed activity write can leave issue state and its history inconsistent.
+- Deployments behind a reverse proxy need deployment-specific trusted-proxy configuration, including for accurate rate limiting.
+- `recharts` contributes to a Vite minified chunk-size warning above 500 kB during `npm run build`; the production build still succeeds.
